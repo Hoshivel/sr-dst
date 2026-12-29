@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Lua 5.1 驗證與可重現打包
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 安裝 Lua 5.1
+        run: sudo apt-get update && sudo apt-get install -y lua5.1
+
+      - name: 設定 Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Lua 5.1 語法檢查
+        run: find . -name '*.lua' -not -path './.git/*' -exec luac5.1 -p {} +
+
+      - name: 執行 Lua 5.1 測試套件
+        run: lua5.1 tests/run_tests.lua
+
+      - name: 建置並驗證可重現產物
+        run: |
+          set -euo pipefail
+          node scripts/build.mjs
+          cp dist/SHA256SUMS.txt /tmp/sha1.txt
+          node scripts/build.mjs
+          diff -u /tmp/sha1.txt dist/SHA256SUMS.txt
+          rm -f /tmp/sha1.txt
