@@ -1,16 +1,27 @@
--- Shared constants and validation helpers for Shattered Realms: Campfire Astrolabe.
+-- Shared constants and validation helpers for Shattered Realms: Campfire Astrolabe (v1.0.0).
 -- Pure Lua 5.1 module with lazy lookups for DST runtime globals.
 
 local M = {}
 
 M.MOD_ID = "sr_dst"
-M.MOD_VERSION = "0.1.0"
+M.MOD_VERSION = "1.0.0"
+
+M.ATLAS_UI = "images/sr_astral_ui.xml"
+M.ATLAS_RUNES = "images/inventoryimages/sr_runes.xml"
 
 M.URLS = {
     demo = "https://demo.sr.hoshivel.com/?utm_source=sr_dst&utm_medium=mod_about",
     site = "https://sr.hoshivel.com/?utm_source=sr_dst&utm_medium=mod_about",
+    hoshivel = "https://hoshivel.com/?utm_source=sr_dst&utm_medium=mod_about",
     repo = "https://github.com/Hoshivel/sr-dst",
-    ecosystem_mc = "https://github.com/Hoshivel/sr-mc",
+}
+
+-- Strict ecosystem host allowlist (string value enforces path prefix).
+M.ALLOWED_HOSTS = {
+    ["demo.sr.hoshivel.com"] = true,
+    ["sr.hoshivel.com"] = true,
+    ["hoshivel.com"] = true,
+    ["github.com"] = "/Hoshivel/sr-dst",
 }
 
 M.FIRE_PREFABS = {
@@ -26,11 +37,22 @@ M.FIRE_CHECK_RADIUS = 12
 
 M.ALLOWED_MODES = {
     puzzle = true,
+    expedition = true,
     endless = true,
 }
 
+M.SEASONS = {
+    autumn = true,
+    winter = true,
+    spring = true,
+    summer = true,
+}
+
 M.MIN_PUZZLE_ID = 1
-M.MAX_PUZZLE_ID = 6
+M.MAX_PUZZLE_ID = 8
+M.MAX_TRIAL_STARS = 24
+M.MIN_EXPEDITION_NODE = 1
+M.MAX_EXPEDITION_NODE = 8
 M.MAX_ENDLESS_WAVE_CLAIM = 1000
 
 M.DEFAULT_HOTKEY = "KEY_K"
@@ -42,6 +64,10 @@ M.MIN_SANITY_COOLDOWN = 30
 M.MAX_SANITY_COOLDOWN = 600
 M.MIN_RPC_ATTEMPT_INTERVAL = 1
 M.TALK_COOLDOWN = 5
+
+-- Modest temperature stabilization toward comfortable 25C (capped per valid campfire claim).
+M.TEMP_TARGET = 25
+M.TEMP_MAX_DELTA = 8
 
 M.VALID_HOTKEYS = {
     [""] = true,
@@ -55,12 +81,14 @@ M.VALID_HOTKEYS = {
     KEY_P = true,
 }
 
-M.CHARM_PREFABS = {
-    "sr_flame_charm",
-    "sr_frost_charm",
-    "sr_wall_charm",
-    "sr_vine_charm",
+M.RUNE_PREFABS = {
+    "sr_flame_rune",
+    "sr_frost_rune",
+    "sr_vine_rune",
+    "sr_rift_rune",
+    "sr_campfire_astrolabe",
 }
+M.CHARM_PREFABS = M.RUNE_PREFABS
 
 -- DST exposes native handles such as TheSim, Transform, and Light as userdata.
 local function is_object(value)
@@ -97,19 +125,84 @@ function M.ClampInteger(value, min_val, max_val, fallback)
     return value
 end
 
-function M.IsValidClaimRequest(puzzle_id, mode, sanity_reward_cap, cooldown_sec)
+function M.NormalizeSeason(season)
+    if type(season) == "string" then
+        local lower = string.lower(season)
+        if M.SEASONS[lower] then
+            return lower
+        end
+    end
+    return "autumn"
+end
+
+function M.GetWorldSeason(world_override)
+    local world = world_override or _G.TheWorld
+    if not is_object(world) then
+        return "autumn"
+    end
+    local ok, season = pcall(function()
+        if is_object(world.state) then
+            return world.state.season
+        end
+        return nil
+    end)
+    if ok then
+        return M.NormalizeSeason(season)
+    end
+    return "autumn"
+end
+
+function M.ComputeTempDelta(current_temp)
+    if not M.IsFiniteNumber(current_temp) then
+        return 0
+    end
+    local diff = M.TEMP_TARGET - current_temp
+    if math.abs(diff) < 1 then
+        return 0
+    end
+    if diff > M.TEMP_MAX_DELTA then
+        return M.TEMP_MAX_DELTA
+    end
+    if diff < -M.TEMP_MAX_DELTA then
+        return -M.TEMP_MAX_DELTA
+    end
+    return math.floor(diff + 0.5)
+end
+
+function M.GetMilestoneLoot(mode, claim_id)
+    if mode == "puzzle" then
+        if claim_id >= 1 and claim_id <= 4 then
+            return { "goldnugget" }
+        elseif claim_id >= 5 and claim_id <= M.MAX_PUZZLE_ID then
+            return { "nightmarefuel" }
+        end
+    elseif mode == "expedition" then
+        if claim_id == M.MAX_EXPEDITION_NODE then
+            return { "nightmarefuel", "goldnugget" }
+        elseif claim_id == 5 or claim_id == 7 then
+            return { "goldnugget" }
+        end
+    end
+    return nil
+end
+
+function M.IsValidClaimRequest(claim_id, mode, sanity_reward_cap, cooldown_sec)
     if type(mode) ~= "string" or not M.ALLOWED_MODES[mode] then
         return false, "invalid_mode"
     end
-    if not M.IsFiniteInteger(puzzle_id) then
+    if not M.IsFiniteInteger(claim_id) then
         return false, "invalid_id"
     end
     if mode == "puzzle" then
-        if puzzle_id < M.MIN_PUZZLE_ID or puzzle_id > M.MAX_PUZZLE_ID then
+        if claim_id < M.MIN_PUZZLE_ID or claim_id > M.MAX_PUZZLE_ID then
+            return false, "invalid_id"
+        end
+    elseif mode == "expedition" then
+        if claim_id < M.MIN_EXPEDITION_NODE or claim_id > M.MAX_EXPEDITION_NODE then
             return false, "invalid_id"
         end
     else
-        if puzzle_id < 1 or puzzle_id > M.MAX_ENDLESS_WAVE_CLAIM then
+        if claim_id < 1 or claim_id > M.MAX_ENDLESS_WAVE_CLAIM then
             return false, "invalid_id"
         end
     end
@@ -152,7 +245,7 @@ function M.IsLitFireEntity(ent)
     end
     if type(ent.HasTag) == "function" then
         local ok, inlimbo = pcall(ent.HasTag, ent, "INLIMBO")
-        if ok and inlimbo then
+        if not ok or inlimbo then
             return false
         end
     end
@@ -183,7 +276,7 @@ function M.IsLitFireEntity(ent)
         if light_state ~= nil then
             return light_state
         end
-        return true
+        return false
     end
 
     if has_state_check then
@@ -244,20 +337,41 @@ function M.IsNearLitFire(player, radius, sim_override, find_entity_override)
     return false
 end
 
-function M.SafeOpenURL(url, opener_override)
+function M.IsAllowlistedURL(url)
     if type(url) ~= "string" then
-        return false, nil
+        return false
     end
-    -- Restrict strictly to https:// with a non-empty host and no whitespace/control chars.
     if string.sub(url, 1, 8) ~= "https://" then
-        return false, url
+        return false
     end
-    if string.find(url, "[%s%c]") ~= nil then
-        return false, url
+    if string.find(url, "[%s%c\\]") ~= nil then
+        return false
     end
     local rest = string.sub(url, 9)
-    local host = string.match(rest, "^([^/%?#:]+)")
-    if host == nil or #host == 0 then
+    local authority, path_and_query = string.match(rest, "^([^/%?#]+)(.*)$")
+    if authority == nil or #authority == 0 then
+        return false
+    end
+    -- Reject userinfo (@) or explicit port tricks.
+    if string.find(authority, "[@:]") ~= nil then
+        return false
+    end
+    local host = string.lower(authority)
+    local rule = M.ALLOWED_HOSTS[host]
+    if rule == nil then
+        return false
+    end
+    if type(rule) == "string" then
+        local path_only = string.match(path_and_query or "", "^([^%?#]*)") or ""
+        if path_only ~= rule and string.sub(path_only, 1, #rule + 1) ~= (rule .. "/") then
+            return false
+        end
+    end
+    return true
+end
+
+function M.SafeOpenURL(url, opener_override)
+    if not M.IsAllowlistedURL(url) then
         return false, url
     end
     local opener = opener_override or _G.VisitURL

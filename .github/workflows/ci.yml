@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   verify:
-    name: Lua 5.1 驗證與可重現打包
+    name: Lua 5.1 驗證、KTEX 圖集檢查與可重現打包
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -27,17 +27,20 @@ jobs:
         with:
           node-version: "22"
 
+      - name: 建置 KTEX 圖集並驗證可重現產物
+        run: |
+          set -euo pipefail
+          node scripts/build.mjs
+          git diff --exit-code -- modicon.tex modicon.xml images/
+          test -z "$(git status --porcelain -- modicon.tex modicon.xml images/)"
+          cp dist/SHA256SUMS.txt /tmp/sha1.txt
+          node scripts/build.mjs
+          diff -u /tmp/sha1.txt dist/SHA256SUMS.txt
+          rm -f /tmp/sha1.txt
+          python3 -m zipfile -t dist/*.zip
+
       - name: Lua 5.1 語法檢查
         run: find . -name '*.lua' -not -path './.git/*' -exec luac5.1 -p {} +
 
       - name: 執行 Lua 5.1 測試套件
         run: lua5.1 tests/run_tests.lua
-
-      - name: 建置並驗證可重現產物
-        run: |
-          set -euo pipefail
-          node scripts/build.mjs
-          cp dist/SHA256SUMS.txt /tmp/sha1.txt
-          node scripts/build.mjs
-          diff -u /tmp/sha1.txt dist/SHA256SUMS.txt
-          rm -f /tmp/sha1.txt

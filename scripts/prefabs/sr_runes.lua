@@ -1,8 +1,27 @@
--- Optional balanced elemental charms for Shattered Realms: Campfire Astrolabe.
--- Reuses vanilla DST amulet assets so no custom .anim/.scml bundles are required.
+-- Craftable Elemental Runes & Portable Campfire Astrolabe for sr-dst v1.0.0.
+-- Uses bespoke compiled KTEX inventory art (images/inventoryimages/sr_runes.xml/.tex)
+-- with vanilla DST ground/body animation bundles for full compatibility.
 
-local function make_charm(prefab_name, opts)
+local RUNE_ATLAS = "images/inventoryimages/sr_runes.xml"
+local RUNE_TEX = "images/inventoryimages/sr_runes.tex"
+
+local function bind_custom_inventory_icon(inst, icon_no_ext)
+    local inv = inst.components.inventoryitem
+    if inv == nil then
+        return
+    end
+    inv.atlasname = RUNE_ATLAS
+    -- DST inventoryitem.imagename / ChangeImageName MUST omit ".tex".
+    inv.imagename = icon_no_ext
+    if type(inv.ChangeImageName) == "function" then
+        inv:ChangeImageName(icon_no_ext)
+    end
+end
+
+local function make_rune_prefab(prefab_name, opts)
     local assets = {
+        Asset("ATLAS", RUNE_ATLAS),
+        Asset("IMAGE", RUNE_TEX),
         Asset("ANIM", "anim/" .. opts.anim_file .. ".zip"),
         Asset("ANIM", "anim/torso_amulets.zip"),
     }
@@ -11,7 +30,7 @@ local function make_charm(prefab_name, opts)
         if owner ~= nil and owner.AnimState ~= nil then
             owner.AnimState:OverrideSymbol("swap_body", opts.swap_build, opts.swap_symbol)
         end
-        if inst.components.fueled ~= nil and inst.components.fueled.StartConsuming ~= nil then
+        if inst.components.fueled ~= nil and type(inst.components.fueled.StartConsuming) == "function" then
             inst.components.fueled:StartConsuming()
         end
     end
@@ -20,13 +39,38 @@ local function make_charm(prefab_name, opts)
         if owner ~= nil and owner.AnimState ~= nil then
             owner.AnimState:ClearOverrideSymbol("swap_body")
         end
-        if inst.components.fueled ~= nil and inst.components.fueled.StopConsuming ~= nil then
+        if inst.components.fueled ~= nil and type(inst.components.fueled.StopConsuming) == "function" then
             inst.components.fueled:StopConsuming()
         end
     end
 
     local function on_depleted(inst)
         inst:Remove()
+    end
+
+    local function on_use_astrolabe(inst, doer)
+        if inst.components.useableitem ~= nil and type(inst.components.useableitem.StopUsingItem) == "function" then
+            inst.components.useableitem:StopUsingItem()
+        end
+        local owner = doer
+        if owner == nil and inst.components.inventoryitem ~= nil then
+            if type(inst.components.inventoryitem.GetGrandOwner) == "function" then
+                owner = inst.components.inventoryitem:GetGrandOwner()
+            else
+                owner = inst.components.inventoryitem.owner
+            end
+        end
+        if owner ~= nil and type(owner.userid) == "string" and #owner.userid > 0
+            and type(SendModRPCToClient) == "function" and type(GetClientModRPC) == "function"
+        then
+            local rpc = GetClientModRPC("sr_dst", "open_board")
+            if rpc ~= nil then
+                SendModRPCToClient(rpc, owner.userid)
+            end
+        elseif owner ~= nil and owner == ThePlayer and type(SR_DST_OpenBoard) == "function" then
+            SR_DST_OpenBoard()
+        end
+        return true
     end
 
     local function fn()
@@ -51,8 +95,12 @@ local function make_charm(prefab_name, opts)
             inst.AnimState:SetMultColour(opts.tint[1], opts.tint[2], opts.tint[3], 1)
         end
 
-        inst:AddTag("sr_dst_charm")
+        inst:AddTag("sr_dst_rune")
         inst:AddTag(prefab_name)
+        if opts.is_astrolabe then
+            inst:AddTag("sr_dst_astrolabe")
+            inst:AddTag("sr_astrolabe_usable")
+        end
 
         if inst.entity.SetPristine ~= nil then
             inst.entity:SetPristine()
@@ -65,9 +113,7 @@ local function make_charm(prefab_name, opts)
         inst:AddComponent("inspectable")
 
         inst:AddComponent("inventoryitem")
-        if opts.imagename ~= nil and inst.components.inventoryitem.ChangeImageName ~= nil then
-            inst.components.inventoryitem:ChangeImageName(opts.imagename)
-        end
+        bind_custom_inventory_icon(inst, opts.icon_name)
 
         inst:AddComponent("equippable")
         inst.components.equippable.equipslot = EQUIPSLOTS.BODY
@@ -75,6 +121,21 @@ local function make_charm(prefab_name, opts)
         inst.components.equippable:SetOnUnequip(on_unequip)
         if opts.dapperness ~= nil then
             inst.components.equippable.dapperness = opts.dapperness
+        end
+        if opts.walkspeedmult ~= nil then
+            inst.components.equippable.walkspeedmult = opts.walkspeedmult
+        end
+
+        if opts.is_astrolabe then
+            inst._sr_open_board = on_use_astrolabe
+            inst:AddComponent("useableitem")
+            if type(inst.components.useableitem.SetOnUseFn) == "function" then
+                inst.components.useableitem:SetOnUseFn(function(item_inst)
+                    on_use_astrolabe(item_inst, nil)
+                    -- Return false so DST UseableItem:StartUsingItem keeps self.inuse = false.
+                    return false
+                end)
+            end
         end
 
         if opts.heat ~= nil then
@@ -119,56 +180,69 @@ local dapper_tiny = (TUNING and TUNING.DAPPERNESS_TINY) or (1 / 60)
 local dapper_small = (TUNING and TUNING.DAPPERNESS_SMALL) or (1 / 30)
 local total_day = (TUNING and TUNING.TOTAL_DAY_TIME) or 480
 
-return make_charm("sr_flame_charm", {
+return make_rune_prefab("sr_flame_rune", {
     anim_file = "amulets",
     bank = "amulet",
     build = "amulets",
     anim = "redamulet",
     swap_build = "torso_amulets",
     swap_symbol = "redamulet",
-    imagename = "amulet",
+    icon_name = "sr_flame_rune",
     tint = { 1.0, 0.72, 0.45 },
     heat = 18,
     cooling = false,
     dapperness = dapper_tiny * 0.5,
     fuel_time = total_day * 1.5,
 }),
-make_charm("sr_frost_charm", {
+make_rune_prefab("sr_frost_rune", {
     anim_file = "amulets",
     bank = "amulet",
     build = "amulets",
     anim = "blueamulet",
     swap_build = "torso_amulets",
     swap_symbol = "blueamulet",
-    imagename = "blueamulet",
+    icon_name = "sr_frost_rune",
     tint = { 0.55, 0.88, 1.0 },
     heat = -18,
     cooling = true,
     dapperness = dapper_tiny * 0.5,
     fuel_time = total_day * 1.5,
 }),
-make_charm("sr_wall_charm", {
-    anim_file = "amulets",
-    bank = "amulet",
-    build = "amulets",
-    anim = "purpleamulet",
-    swap_build = "torso_amulets",
-    swap_symbol = "purpleamulet",
-    imagename = "purpleamulet",
-    tint = { 0.88, 0.82, 0.65 },
-    armor_hp = 200,
-    armor_abs = 0.25,
-    dapperness = dapper_tiny,
-}),
-make_charm("sr_vine_charm", {
+make_rune_prefab("sr_vine_rune", {
     anim_file = "amulets",
     bank = "amulet",
     build = "amulets",
     anim = "greenamulet",
     swap_build = "torso_amulets",
     swap_symbol = "greenamulet",
-    imagename = "greenamulet",
+    icon_name = "sr_vine_rune",
     tint = { 0.58, 0.92, 0.58 },
     dapperness = dapper_small,
     fuel_time = total_day * 2,
+}),
+make_rune_prefab("sr_rift_rune", {
+    anim_file = "amulets",
+    bank = "amulet",
+    build = "amulets",
+    anim = "purpleamulet",
+    swap_build = "torso_amulets",
+    swap_symbol = "purpleamulet",
+    icon_name = "sr_rift_rune",
+    tint = { 0.78, 0.62, 1.0 },
+    armor_hp = 220,
+    armor_abs = 0.25,
+    walkspeedmult = 1.06,
+    dapperness = dapper_tiny,
+}),
+make_rune_prefab("sr_campfire_astrolabe", {
+    anim_file = "amulets",
+    bank = "amulet",
+    build = "amulets",
+    anim = "yellowamulet",
+    swap_build = "torso_amulets",
+    swap_symbol = "yellowamulet",
+    icon_name = "sr_campfire_astrolabe",
+    tint = { 0.96, 0.84, 0.54 },
+    dapperness = dapper_tiny * 0.5,
+    is_astrolabe = true,
 })
