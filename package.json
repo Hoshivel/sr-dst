@@ -1,11 +1,12 @@
 {
   "name": "sr-dst",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
-  "description": "Shattered Realms: Campfire Astrolabe — Don't Starve Together mod build & pack tooling",
+  "description": "Shattered Realms: Campfire Astrolabe v1.0.0 — Don't Starve Together elemental tactics mod & KTEX compiler",
   "scripts": {
+    "assets": "node scripts/gen-assets.mjs",
     "build": "node scripts/build.mjs",
     "test": "lua5.1 tests/run_tests.lua"
   },

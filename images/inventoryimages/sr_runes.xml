@@ -1,0 +1,10 @@
+<Atlas>
+  <Texture filename="sr_runes.tex" />
+  <Elements>
+    <Element name="sr_flame_rune.tex" u1="0.009766" u2="0.240234" v1="0.519531" v2="0.980469" />
+    <Element name="sr_frost_rune.tex" u1="0.259766" u2="0.490234" v1="0.519531" v2="0.980469" />
+    <Element name="sr_vine_rune.tex" u1="0.509766" u2="0.740234" v1="0.519531" v2="0.980469" />
+    <Element name="sr_rift_rune.tex" u1="0.759766" u2="0.990234" v1="0.519531" v2="0.980469" />
+    <Element name="sr_campfire_astrolabe.tex" u1="0.009766" u2="0.240234" v1="0.019531" v2="0.480469" />
+  </Elements>
+</Atlas>

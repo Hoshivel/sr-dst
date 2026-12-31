@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   verify:
-    name: 驗證、確定性建置與封裝檢查
+    name: 驗證、確定性 KTEX 建置與封裝檢查
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -37,21 +37,25 @@ jobs:
           EXPECTED="${TAG_NAME#v}"
           PKG_VER="$(node -p "require('./package.json').version")"
           MOD_VER="$(lua5.1 -e "local e={}; local f=assert(loadfile('modinfo.lua')); setfenv(f,e); f(); print(e.version)")"
-          echo "Tag=${EXPECTED} package.json=${PKG_VER} modinfo.lua=${MOD_VER}"
+          CONST_VER="$(lua5.1 -e "package.path='./scripts/?.lua;'..package.path; print(require('sr_dst/constants').MOD_VERSION)")"
+          echo "Tag=${EXPECTED} package.json=${PKG_VER} modinfo.lua=${MOD_VER} constants.lua=${CONST_VER}"
           test "${EXPECTED}" = "${PKG_VER}"
           test "${EXPECTED}" = "${MOD_VER}"
+          test "${EXPECTED}" = "${CONST_VER}"
 
-      - name: 執行測試、雙次確定性建置與 ZIP 檢查
+      - name: 執行雙次確定性建置、測試與 ZIP 檢查
         run: |
           set -euo pipefail
-          find . -name '*.lua' -not -path './.git/*' -exec luac5.1 -p {} +
-          lua5.1 tests/run_tests.lua
           node scripts/build.mjs
+          git diff --exit-code -- modicon.tex modicon.xml images/
+          test -z "$(git status --porcelain -- modicon.tex modicon.xml images/)"
           cp dist/SHA256SUMS.txt /tmp/sha1.txt
           node scripts/build.mjs
           diff -u /tmp/sha1.txt dist/SHA256SUMS.txt
           rm -f /tmp/sha1.txt
           python3 -m zipfile -t dist/*.zip
+          find . -name '*.lua' -not -path './.git/*' -exec luac5.1 -p {} +
+          lua5.1 tests/run_tests.lua
 
   publish:
     name: 發布 GitHub Release
