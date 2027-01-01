@@ -1082,7 +1082,9 @@ function M.GetLocale(configured_lang, dst_lang_code)
 
     if type(dst_lang_code) == "string" then
         local lower = string.lower(dst_lang_code)
-        if string.find(lower, "schinese", 1, true)
+        -- The game itself reports "zh" (or "zhr" on WeGame) for Simplified and "zht" for Traditional.
+        if lower == "zh" or lower == "zhr"
+            or string.find(lower, "schinese", 1, true)
             or string.find(lower, "zh%-cn")
             or string.find(lower, "zh_cn", 1, true)
             or string.find(lower, "zh%-sg")

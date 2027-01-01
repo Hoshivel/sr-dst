@@ -1,6 +1,10 @@
 -- Mod entrypoint for Shattered Realms: Campfire Astrolabe (v1.0.0).
 -- Strictly uses GLOBAL namespace access inside the DST mod sandbox.
 
+-- The mod sandbox exposes only a handful of Lua builtins; pcall is not one of them,
+-- and a bare call stops the whole mod from loading.
+local pcall = GLOBAL.pcall
+
 local Constants = GLOBAL.require("sr_dst/constants")
 local Locales = GLOBAL.require("sr_dst/locales")
 local Engine = GLOBAL.require("sr_dst/board_engine")
@@ -201,7 +205,7 @@ if ENABLE_RUNES then
                 end
             end)
         end
-        if type(AddStategraphActionHandler) == "function" and type(GLOBAL.ActionHandler) == "function"
+        if type(AddStategraphActionHandler) == "function" and GLOBAL.ActionHandler ~= nil
             and GLOBAL.ACTIONS ~= nil and GLOBAL.ACTIONS.SR_USE_ASTROLABE ~= nil
         then
             AddStategraphActionHandler("wilson", GLOBAL.ActionHandler(GLOBAL.ACTIONS.SR_USE_ASTROLABE, "doshortaction"))
