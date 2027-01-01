@@ -44,3 +44,11 @@ jobs:
 
       - name: 執行 Lua 5.1 測試套件
         run: lua5.1 tests/run_tests.lua
+
+  security:
+    needs: [verify]
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
