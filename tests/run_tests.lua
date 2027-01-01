@@ -745,7 +745,8 @@ local function run_modmain_mock(config_overrides, world_season, mock_opts)
         STRINGS = { NAMES = {}, RECIPE_DESC = {}, CHARACTERS = { GENERIC = { DESCRIBE = {} } } },
         LOC = { GetLocaleCode = function() return "tchinese" end },
         ACTIONS = actions_table,
-        ActionHandler = function(action, state) return { action = action, state = state } end,
+        -- A callable class table, like everything built with Class().
+        ActionHandler = ClassFn(function(self, action, state) self.action, self.state = action, state end),
         resolvefilepath = function(p) return "mods/sr-dst/" .. p end,
         Ingredient = function(name, count) return { name = name, count = count } end,
         SpawnPrefab = function(name)
@@ -801,7 +802,12 @@ local function run_modmain_mock(config_overrides, world_season, mock_opts)
     end
     _G.require = mock_globals.require
 
-    local mod_env = setmetatable({
+    -- Same builtins the game hands to modmain.lua. Falling back to _G here would hide
+    -- a missing GLOBAL. prefix until the mod is loaded in the real game.
+    local mod_env = {
+        pairs = pairs, ipairs = ipairs, print = print, math = math, table = table,
+        type = type, string = string, tostring = tostring, require = _G.require,
+        Class = ClassFn, TUNING = _G.TUNING,
         GLOBAL = _G,
         GetModConfigData = function(k) return config_overrides[k] end,
         Asset = function(t, f) return { type = t, file = f } end,
@@ -825,7 +831,7 @@ local function run_modmain_mock(config_overrides, world_season, mock_opts)
         AddClassPostConstruct = function(target, fn) hud_hooks[target] = fn end,
         AddPrefabPostInit = function(prefab, fn) prefab_hooks[prefab] = fn end,
         AddPlayerPostInit = function(fn) table.insert(player_postinits, fn) end,
-    }, { __index = _G })
+    }
 
     local saved_world = _G.TheWorld
     _G.TheWorld = nil
