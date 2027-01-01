@@ -2,8 +2,17 @@
 
 # AGENTS.md — sr-dst
 
+> 共通流程以 [workspace](https://github.com/Hoshivel/workspace) 的 `AGENTS.md`
+> 為準；本檔只列本倉庫規則。外部貢獻者不需要 workspace，可略過 §0。
+
 本倉庫為公開倉庫（Apache-2.0），實作 Don't Starve Together 模組
 「Shattered Realms: Campfire Astrolabe」（營火旁的碎界星盤＋四元素護符）。
+
+## 0. 開工前
+
+1. 把 [workspace](https://github.com/Hoshivel/workspace) clone 到本倉庫的相鄰目錄，
+   先讀其中的 `focus.md` 與 `AGENTS.md`；取不到就停止並說明。
+2. 待辦與日誌寫在那個倉庫，不得在本倉庫另建副本。
 
 ## 規則
 
